@@ -32,26 +32,36 @@ function accountProxyEnvFromHost(host: TwitterBuildHost): TwitterAccountProxyEnv
 }
 
 /**
- * Some tweets return `TweetUnavailable` with `reason: 'NsfwLoggedOut'` when fetched
- * without an authenticated session. GraphQL operations nest the result differently,
- * so check every known response shape.
+ * Restricted tweets come back in two shapes when fetched without an authenticated session:
+ * - `TweetUnavailable` with `reason: 'NsfwLoggedOut'`
+ * - `TweetTombstone` (e.g. `BlurredMediaTombstone` for age-restricted media)
+ * GraphQL operations nest the result differently, so check every known response shape.
  */
-const unavailableReason = (response: unknown): string | undefined => {
+type RestrictedResultShape = {
+  __typename?: string;
+  reason?: string;
+  tombstone?: { __typename?: string };
+  tweet?: { __typename?: string; reason?: string; tombstone?: { __typename?: string } };
+};
+
+const isAccountGatedResult = (node: RestrictedResultShape | undefined): boolean => {
+  if (!node) return false;
+  if (node.__typename === 'TweetTombstone') return true;
+  if (node.reason === 'NsfwLoggedOut') return true;
+  const inner = node.tweet;
+  return inner?.__typename === 'TweetTombstone' || inner?.reason === 'NsfwLoggedOut';
+};
+
+const isAccountGatedResponse = (response: unknown): boolean => {
   const d = (response as { data?: Record<string, unknown> } | null | undefined)?.data;
-  if (!d) return undefined;
-  const reasons = (v: unknown): (string | undefined)[] => {
+  if (!d) return false;
+  const shape = (v: unknown): boolean => {
     const list = Array.isArray(v) ? v : [v];
-    return list.map(entry => {
-      const node = (entry as { result?: { reason?: string; tweet?: { reason?: string } } })?.result;
-      return node?.reason ?? node?.tweet?.reason;
-    });
+    return list.some(entry =>
+      isAccountGatedResult((entry as { result?: RestrictedResultShape })?.result)
+    );
   };
-  return (
-    reasons(d.tweetResult)[0] ??
-    reasons(d.tweet_results)[0] ??
-    reasons(d.tweet_result)[0] ??
-    undefined
-  );
+  return shape(d.tweetResult) || shape(d.tweet_results) || shape(d.tweet_result);
 };
 
 export const twitterFetch = async (
@@ -321,7 +331,7 @@ export const twitterFetch = async (
       !wasAccountProxyDisabled &&
       !useElongator &&
       hasAccountProxy &&
-      unavailableReason(response) === 'NsfwLoggedOut'
+      isAccountGatedResponse(response)
     ) {
       console.log(`tweet requires an authenticated account, retrying with account proxy`);
       useElongator = true;
