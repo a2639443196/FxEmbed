@@ -264,9 +264,9 @@ describe('proxy x-client-transaction-id', () => {
       const order = servePool([suspended, ...accounts], Response.json({}), Response.json({}));
       const url = 'https://api.x.com/graphql/abc/' + operation;
       const host = { credentialKey: 'key', t: (key: string) => key };
-      await twitterFetch({ ...host, isStatusEmbed: true }, { url });
+      await twitterFetch({ ...host, isStatusEmbed: true }, { url, useElongator: true });
       expect(order).toEqual(['first', 'second', 'suspended']);
-      await twitterFetch(host, { url });
+      await twitterFetch(host, { url, useElongator: true });
       expect(order.at(-1)).toBe('suspended');
     }
   );

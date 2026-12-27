@@ -332,10 +332,7 @@ export const fetchTweetDetail = async (
 export const fetchByRestId = async (
   status: string,
   host: TwitterBuildHost,
-  useElongator = hasTwitterAccountProxy({
-    TwitterProxy: host.twitterProxy,
-    CREDENTIAL_KEY: host.credentialKey
-  }),
+  useElongator = false,
   language?: string
 ): Promise<TweetResultByRestIdResponse> => {
   return graphqlRequest(host, {
@@ -382,10 +379,7 @@ export const fetchByRestId = async (
 export const fetchByRestIds = async (
   statuses: string[],
   host: TwitterBuildHost,
-  useElongator = hasTwitterAccountProxy({
-    TwitterProxy: host.twitterProxy,
-    CREDENTIAL_KEY: host.credentialKey
-  }),
+  useElongator = false,
   language?: string
 ): Promise<TweetResultsByRestIdsResponse> => {
   return graphqlRequest(host, {
@@ -496,10 +490,7 @@ const enrichArticleWithFullContent = async (
 export const fetchByIds = async (
   statuses: string[],
   host: TwitterBuildHost,
-  useElongator = hasTwitterAccountProxy({
-    TwitterProxy: host.twitterProxy,
-    CREDENTIAL_KEY: host.credentialKey
-  }),
+  useElongator = false,
   language?: string
 ): Promise<TweetResultsByIdsResponse> => {
   return graphqlRequest(host, {
@@ -546,10 +537,7 @@ export const fetchByIds = async (
 export const fetchById = async (
   status: string,
   host: TwitterBuildHost,
-  useElongator = hasTwitterAccountProxy({
-    TwitterProxy: host.twitterProxy,
-    CREDENTIAL_KEY: host.credentialKey
-  }),
+  useElongator = false,
   language?: string
 ): Promise<TweetResultByIdResponse> => {
   return graphqlRequest(host, {

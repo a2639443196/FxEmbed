@@ -77,7 +77,9 @@ export const graphqlRequest = async (
     method: 'GET',
     headers: requestHeaders,
     validateFunction: validator,
-    elongatorRequired: query.requiresAccount
+    elongatorRequired: query.requiresAccount,
+    /* keep guest-first for public queries; account-only operations need the proxy */
+    useElongator: request.useElongator ?? query.requiresAccount
   });
   /* twitterFetch can give up and return null or {}, so check the validator again before storing */
   if (key && shouldStoreGraphQL(cache!, response) && validator(response)) {

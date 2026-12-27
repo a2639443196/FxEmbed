@@ -31,13 +31,39 @@ function accountProxyEnvFromHost(host: TwitterBuildHost): TwitterAccountProxyEnv
   };
 }
 
+/**
+ * Some tweets return `TweetUnavailable` with `reason: 'NsfwLoggedOut'` when fetched
+ * without an authenticated session. GraphQL operations nest the result differently,
+ * so check every known response shape.
+ */
+const unavailableReason = (response: unknown): string | undefined => {
+  const d = (response as { data?: Record<string, unknown> } | null | undefined)?.data;
+  if (!d) return undefined;
+  const reasons = (v: unknown): (string | undefined)[] => {
+    const list = Array.isArray(v) ? v : [v];
+    return list.map(entry => {
+      const node = (entry as { result?: { reason?: string; tweet?: { reason?: string } } })?.result;
+      return node?.reason ?? node?.tweet?.reason;
+    });
+  };
+  return (
+    reasons(d.tweetResult)[0] ??
+    reasons(d.tweet_results)[0] ??
+    reasons(d.tweet_result)[0] ??
+    undefined
+  );
+};
+
 export const twitterFetch = async (
   host: TwitterBuildHost,
   options: TwitterFetchOptions
 ): Promise<unknown> => {
   const env = getTwitterProviderEnv();
   const { url, method, headers: _headers, body, validateFunction, elongatorRequired } = options;
-  let useElongator = options.useElongator ?? hasTwitterAccountProxy(accountProxyEnvFromHost(host));
+  /* Guest-first: only use the account proxy when the caller explicitly asks for it
+     (e.g. requiresAccount queries), or after an NSFW-gated response is detected below. */
+  let useElongator = options.useElongator ?? false;
+  const hasAccountProxy = hasTwitterAccountProxy(accountProxyEnvFromHost(host));
   let apiAttempts = 0;
   let newTokenGenerated = false;
   let wasAccountProxyDisabled = false;
@@ -294,11 +320,10 @@ export const twitterFetch = async (
     if (
       !wasAccountProxyDisabled &&
       !useElongator &&
-      hasTwitterAccountProxy(accountProxyEnvFromHost(host)) &&
-      (response as TweetResultByRestIdResponse)?.data?.tweetResult?.result?.reason ===
-        'NsfwLoggedOut'
+      hasAccountProxy &&
+      unavailableReason(response) === 'NsfwLoggedOut'
     ) {
-      console.log(`nsfw tweet detected, retrying with account proxy`);
+      console.log(`tweet requires an authenticated account, retrying with account proxy`);
       useElongator = true;
       continue;
     }
